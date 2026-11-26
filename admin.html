@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>말벗 · 가입 승인</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+<style>
+  .ad{padding:24px 16px 60px}
+  .u{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid #f0ece4}
+  .u:first-child{border-top:0}
+  .u .nm{font-weight:700}.u .sub{font-size:12px;color:var(--ink2)}
+  .u .note{font-size:13px;color:#38415a;margin-top:2px}
+  .cnt{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--coral);color:#fff;font-size:12px;margin-left:4px}
+  .tabs button .cnt{background:#cfc9bd}.tabs button.on .cnt{background:var(--coral)}
+</style>
+</head>
+<body data-lang="en">
+<div id="app" class="ad"></div>
+<div id="toast"></div>
+<script src="net-config.js"></script>
+<script>
+const qs = new URLSearchParams(location.search);
+const EP = qs.get('ep') || (window.MALBEOT_CFG || {}).endpoint || '';
+const $ = s => document.querySelector(s);
+let APW = sessionStorage.getItem('malbeot:apw') || '', USERS = [], TAB = '대기';
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 2200); }
+async function api(a, o) { try { return await (await fetch(EP, { method: 'POST', body: JSON.stringify(Object.assign({ a, apw: APW }, o || {})) })).json(); } catch (e) { return { ok: false, code: 'net' }; } }
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const day = t => t ? String(t).slice(0, 10) : '';
+function login(msg) {
+  $('#app').innerHTML = `<div class="logo"><i>💬</i>말벗 관리</div><p class="tagline">가입 신청을 승인합니다.</p>
+    ${EP ? '' : '<div class="notice">net-config.js 에 서버 주소가 아직 없습니다.</div>'}
+    <label class="field"><span>관리자 비밀번호</span><input id="pw" type="password" autocomplete="current-password"></label>
+    <div class="msg">${msg || ''}</div><button class="btn" id="go">들어가기</button>`;
+  const go = async () => { APW = $('#pw').value; await load(true); };
+  $('#go').onclick = go; $('#pw').onkeydown = e => { if (e.key === 'Enter') go(); }; $('#pw').focus();
+}
+async function load(first) {
+  const r = await api('adminList');
+  if (!r.ok) { APW = ''; sessionStorage.removeItem('malbeot:apw'); return login({ admin: '비밀번호가 맞지 않습니다.', nosetup: '시트 메뉴 「말벗 → 관리자 비밀번호 정하기」를 먼저 해 주세요.', net: '서버에 연결할 수 없습니다.' }[r.code] || '다시 시도해 주세요.'); }
+  sessionStorage.setItem('malbeot:apw', APW); USERS = r.users;
+  if (first && !USERS.some(u => u.status === '대기')) TAB = '승인';
+  draw();
+}
+function draw() {
+  const n = s => USERS.filter(u => u.status === s).length;
+  const list = USERS.filter(u => u.status === TAB).slice().reverse();
+  const btns = u => TAB === '대기' ? `<button class="btn teal sm" data-a="approve" data-id="${esc(u.id)}">승인</button><button class="btn ghost sm" data-a="reject" data-id="${esc(u.id)}">거절</button>`
+    : TAB === '승인' ? `<button class="btn ghost sm" data-a="reject" data-id="${esc(u.id)}">막기</button><button class="btn ghost sm" data-a="pw" data-id="${esc(u.id)}">비번</button>`
+    : `<button class="btn teal sm" data-a="approve" data-id="${esc(u.id)}">승인</button>`;
+  $('#app').innerHTML = `<h2 class="row" style="margin:0 0 16px"><span class="grow">가입 관리</span><button class="link" id="out">나가기</button></h2>
+    <div class="tabs">${['대기', '승인', '거절'].map(s => `<button data-t="${s}" class="${TAB === s ? 'on' : ''}">${s === '대기' ? '신청' : s}<span class="cnt">${n(s)}</span></button>`).join('')}</div>
+    <div class="box">${list.length ? list.map(u => `<div class="u"><div class="grow"><div class="nm">${esc(u.name)} <span class="sub">@${esc(u.id)}</span></div>
+      ${u.note ? `<div class="note">${esc(u.note)}</div>` : ''}<div class="sub">신청 ${day(u.applied)}${u.approved ? ' · 승인 ' + day(u.approved) : ''}${u.crew ? ' · 크루 ' + esc(u.crew) : ''}${TAB === '승인' ? ' · ⚡' + u.xp + (u.last ? ' · 접속 ' + day(u.last) : '') : ''}</div></div>
+      <div class="row" style="gap:6px">${btns(u)}</div></div>`).join('') : '<p class="muted small" style="margin:0">없습니다.</p>'}</div>
+    <button class="btn ghost" id="re">새로 고침</button>`;
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { TAB = b.dataset.t; draw(); });
+  document.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.id, a = b.dataset.a;
+    if (a === 'pw') { const pw = prompt(id + ' 의 새 비밀번호(4자 이상)'); if (!pw) return; const r = await api('adminResetPw', { id, pw }); toast(r.ok ? '바꿨습니다.' : '바꾸지 못했습니다.'); return; }
+    b.disabled = true; const r = await api('adminSet', { id, status: a });
+    if (r.ok) { USERS = r.users; toast(a === 'approve' ? id + ' 승인' : id + ' 막음'); draw(); } else { toast('실패했습니다.'); b.disabled = false; }
+  });
+  $('#re').onclick = () => load(); $('#out').onclick = () => { APW = ''; sessionStorage.removeItem('malbeot:apw'); login(); };
+}
+APW ? load(true) : login();
+</script>
+</body>
+</html>
