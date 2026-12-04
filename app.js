@@ -552,7 +552,7 @@ function judge(it, ok, ans) {
       if (L.boss) bossHit(p);
     } else {
       L.combo = 0; L.fever = 0; addWrong(it.src);
-      if (L.boss) bossStrike();
+      if (L.boss) { bossStrike(); if (L.shields === 0) L.failed = true; }
       else if (it.k !== 'match') L.queue.push(Object.assign({}, it, { retry: true, timed: false }));
     }
   }
@@ -560,11 +560,11 @@ function judge(it, ok, ans) {
   updHead();
   const praise = ['좋아요', '정확해요', '훌륭해요', '바로 그거예요', '잘했어요'];
   footState(ok ? 'good' : 'bad', ok ? (L.combo >= 3 ? L.combo + ' 콤보, ' : '') + praise[Math.floor(Math.random() * praise.length)] : (it.retry ? '다시 한 번 볼까요' : '아까워요. 뒤에 한 번 더 나와요'), ok ? (it.k === 'build' || it.k === 'speak' || it.k === 'type' ? ans : '') : '정답: ' + ans);
-  if (L.boss) footState(ok ? 'good' : 'bad', ok ? '공격 성공' : '보스의 반격', ok ? '' : '정답: ' + ans);
+  if (L.boss) footState(ok ? 'good' : 'bad', ok ? '공격 성공' : L.failed ? '방패가 모두 깨졌어요' : '보스의 반격', ok ? '' : '정답: ' + ans);
   setGo('계속', true, next);
   if (L.boss) { clearTimeout(L.auto); L.auto = setTimeout(() => { if (L && $('#go') && !$('#go').disabled) next(); }, ok ? 650 : 2600); }
 }
-function next() { if (!L) return; clearTimeout(L.auto); L.locked = false; L.pos++; showItem(); }
+function next() { if (!L) return; clearTimeout(L.auto); L.locked = false; if (L.failed) return finish(); L.pos++; showItem(); }
 /* 보스전 */
 function bossBox() {
   const b = h('div', { class: 'bossbox', id: 'bossbox' },
@@ -602,8 +602,9 @@ async function finish() {
   stopTimer();
   const p = S.prog, l = L.l, acc = L.scoredN ? L.correct / L.scoredN : 1;
   let st = acc >= .9 ? 3 : acc >= .7 ? 2 : 1;
+  const failed = !!L.failed; if (failed) st = 0;
   if (L.boss && L.shields === 0) st = Math.min(st, 1);
-  const k = L.review ? null : key(l, L.d, L.st), first = k && !p.stages[k];
+  const k = L.review || failed ? null : key(l, L.d, L.st), first = k && !p.stages[k];
   const score = L.pts;
   let xp = L.pts + 20, gems = L.review ? 3 : first ? 10 : 2;
   if (st === 3 && first) gems += 5;
@@ -620,10 +621,10 @@ async function finish() {
     p.lastDay = td;
   }
   if (p.daily.d !== td) p.daily = { d: td, n: 0, chest: false };
-  if (!L.review) p.daily.n++;
+  if (!L.review && !failed) p.daily.n++;
   saveLocal(); if (useFreeze) sync({ useFreeze: true });
   let defeated = false;
-  if (!DEMO && S.tok) {
+  if (!DEMO && S.tok && !failed) {
     const r = await api('gain', { xp, dmg: L.dmg * (L.boss ? 2 : 1), lang: l, day: L.d, stage: L.review ? -1 : L.st, stars: st });
     if (r.ok) { S.me = r.me; defeated = r.defeated; }
     if (L.duel) {
@@ -633,7 +634,7 @@ async function finish() {
     }
   }
   const lv = L; L = null; $('#toast').classList.remove('on');
-  const bossWin = lv.boss && lv.shields > 0 && acc >= .7, nx = lv.review || lv.duel ? null : nextStage(l), again = !lv.review && !lv.duel && (st < 3 || (lv.boss && !bossWin));
+  const bossWin = lv.boss && lv.shields > 0 && acc >= .7, nx = lv.review || lv.duel || failed ? null : nextStage(l), again = !lv.review && !lv.duel && (st < 3 || (lv.boss && !bossWin) || failed);
   const streakNew = p.streak > 0 && lv.streak0 !== p.streak && p.lastDay === td;
   const app = $('#app'); app.innerHTML = '';
   const starEl = h('div', { class: 'stars' }, [0, 1, 2].map(() => h('span', null, '★')));
@@ -641,7 +642,7 @@ async function finish() {
   app.append(h('div', { class: 'result' },
     h('div', { style: 'font-size:56px' }, lv.review ? '📒' : lv.boss ? (bossWin ? '🏆' : '⚔️') : ['🎉', '🎊', '🥳'][st - 1]),
     h('h2', null, lv.review ? '복습 완료' : lv.boss ? (bossWin ? 'DAY ' + lv.d + ' 보스 처치!' : '보스가 버텼어요') : 'DAY ' + lv.d + ' · ' + STAGE[lv.st].n + ' 완료'),
-    lv.review ? null : starEl,
+    lv.review || failed ? null : starEl,
     h('p', { class: 'muted' }, acc === 1 ? '하나도 안 틀렸어요.' : lv.boss && !bossWin ? '한 번 더 하면 쓰러뜨릴 수 있어요.' : '틀린 문제는 오답 노트에 모아 두었어요.'),
     streakNew ? h('div', { class: 'streakline' }, '🔥 ' + p.streak + '일 연속') : null,
     h('div', { class: 'kpis' },
@@ -653,7 +654,7 @@ async function finish() {
     h('div', { class: 'acts' },
       S.crew && !lv.review && !lv.duel && S.crew.members.length > 1 ? h('button', { class: 'btn gold', onclick: () => duelSheet(lv, score) }, '⚔️ 크루원에게 도전장') : null,
       nx ? h('button', { class: 'btn', onclick: () => startLesson({ l, d: nx[0], st: nx[1] }) }, 'DAY ' + nx[0] + ' ' + STAGE[nx[1]].n + ' ▶') : null,
-      again ? h('button', { class: 'btn ghost', onclick: () => startLesson({ l, d: lv.d, st: lv.st }) }, lv.boss && !bossWin ? '⚔️ 다시 도전' : '다시 하기') : null,
+      again ? h('button', { class: failed ? 'btn' : 'btn ghost', onclick: () => startLesson({ l, d: lv.d, st: lv.st }) }, lv.boss && !bossWin ? '⚔️ 다시 도전' : '다시 하기') : null,
       h('button', { class: nx || again ? 'link' : 'btn', onclick: () => { S.view = 'home'; render(); } }, nx || again ? '홈으로' : '계속'))));
   [...starEl.children].forEach((s, i) => setTimeout(() => { if (i < st) { s.classList.add('on'); beep('tap'); } }, 300 + i * 280));
   setTimeout(() => { beep('win'); confetti(st === 3 ? 160 : 80); }, 250);
