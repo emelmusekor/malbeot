@@ -264,3 +264,14 @@ input,textarea{font:inherit;color:inherit}
 @media (min-width:600px){.lesson{padding-top:24px}.qt{font-size:22px}}
 
 .row .spk.big{margin:0}
+
+/* 개선 */
+.novoice{text-align:center;font-size:14px;color:var(--ink2);background:#fff;border:2px dashed var(--line);border-radius:14px;padding:10px 12px;margin:0 0 16px}
+.novoice b{color:var(--ink);font-size:18px}
+.streakline{display:inline-block;align-self:center;font-weight:800;color:#f26b1d;background:#fff1e6;border-radius:20px;padding:4px 14px;margin-top:8px;animation:pulse 1.2s 3}
+.tile{min-height:46px}
+.tile.used{visibility:visible;background:#efebe3;border-color:#efebe3;color:transparent;pointer-events:none}
+.x{min-width:44px;min-height:44px;margin-left:-8px}
+.ib{width:44px;height:44px}
+.link{min-height:44px}
+.result .acts .link{text-align:center}

@@ -84,6 +84,12 @@ function say(text, slow) {
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
+function hasVoice() {
+  if (!('speechSynthesis' in window)) return false;
+  if (!VOICES.length) return true;
+  const pre = C(lang()).tts.slice(0, 2);
+  return VOICES.some(v => v.lang.replace('_', '-').startsWith(pre));
+}
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 /* ---------- 효과 ---------- */
@@ -203,7 +209,7 @@ function authView() {
       h('p', { class: 'tagline' }, '친구와 같이, 하루 20분씩 일주일.'),
       h('div', { class: 'flags' }, LANGS.map(l => h('span', null, h('b', null, tag(l)), C(l).name))));
     if (DEMO) {
-      box.append(h('div', { class: 'notice' }, '아직 서버가 연결되지 않아 체험 모드로 열립니다. 기록은 이 기기에만 남습니다.'),
+      box.append(h('div', { class: 'notice' }, '체험 모드 · 기록은 이 기기에만 남아요.'),
         h('button', { class: 'btn', onclick: () => { S.me = { id: 'demo', name: '체험', avatar: '🦊' }; S.prog = fixProg(JSON.parse(localStorage.getItem(LKEY()) || 'null')); render(); } }, '체험 시작'));
       return;
     }
@@ -415,7 +421,10 @@ const RENDER = {
     const sh = it.show;
     if (sh.t) A.append(h('div', { class: 'prompt' }, h('button', { class: 'spk', onclick: () => say(sh.t.t) }, '🔊'), h('div', { class: 'bubble' }, txt(sh.t))));
     if (sh.emo) A.append(h('div', { class: 'bigemo' }, sh.emo), h('div', { class: 'mean' }, sh.m));
-    if (sh.listen) A.append(h('div', { class: 'row', style: 'justify-content:center;gap:14px;margin-bottom:18px' }, h('button', { class: 'spk big', onclick: () => say(sh.listen) }, '🔊'), h('button', { class: 'spk slow', onclick: () => say(sh.listen, true) }, '🐢')));
+    if (sh.listen) {
+      A.append(h('div', { class: 'row', style: 'justify-content:center;gap:14px;margin-bottom:18px' }, h('button', { class: 'spk big', onclick: () => say(sh.listen) }, '🔊'), h('button', { class: 'spk slow', onclick: () => say(sh.listen, true) }, '🐢')));
+      if (!hasVoice()) A.append(h('div', { class: 'novoice' }, '이 기기엔 ' + C(lang()).name + ' 음성이 없어요 · ', h('b', null, sh.listen)));
+    }
     if (sh.scene) A.append(h('p', { class: 'muted small', style: 'margin-top:-8px' }, '🎬 ' + sh.scene));
     const box = h('div', { class: 'opts' + (it.opts.length === 4 && !sh.listen && !it.opts[0].r && it.opts.every(o => o.a.length < 9) ? ' two' : '') });
     let done = false;
@@ -443,7 +452,8 @@ const RENDER = {
   build(A, it) {
     const s = it.s, joiner = lang() === 'en' ? ' ' : '';
     A.append(h('div', { class: 'qt' }, it.q));
-    if (it.mode === 'listen') A.append(h('div', { class: 'row', style: 'justify-content:center;gap:14px;margin-bottom:10px' }, h('button', { class: 'spk big', style: 'width:76px;height:76px;font-size:32px', onclick: () => say(s.t) }, '🔊'), h('button', { class: 'spk slow', onclick: () => say(s.t, true) }, '🐢')));
+    if (it.mode === 'listen') { A.append(h('div', { class: 'row', style: 'justify-content:center;gap:14px;margin-bottom:10px' }, h('button', { class: 'spk big', style: 'width:76px;height:76px;font-size:32px', onclick: () => say(s.t) }, '🔊'), h('button', { class: 'spk slow', onclick: () => say(s.t, true) }, '🐢')));
+      if (!hasVoice()) A.append(h('div', { class: 'novoice' }, '이 기기엔 ' + C(lang()).name + ' 음성이 없어요 · ', h('b', null, s.t))); }
     else A.append(h('div', { class: 'prompt' }, h('div', { class: 'bubble', style: 'font-size:18px' }, s.m)));
     const slot = h('div', { class: 'slot' }), bank = h('div', { class: 'bank' }), picked = [];
     const upd = () => setGo('확인', picked.length > 0, check);
@@ -552,7 +562,7 @@ function judge(it, ok, ans) {
   footState(ok ? 'good' : 'bad', ok ? (L.combo >= 3 ? L.combo + ' 콤보, ' : '') + praise[Math.floor(Math.random() * praise.length)] : (it.retry ? '다시 한 번 볼까요' : '아까워요. 뒤에 한 번 더 나와요'), ok ? (it.k === 'build' || it.k === 'speak' || it.k === 'type' ? ans : '') : '정답: ' + ans);
   if (L.boss) footState(ok ? 'good' : 'bad', ok ? '공격 성공' : '보스의 반격', ok ? '' : '정답: ' + ans);
   setGo('계속', true, next);
-  if (L.boss) { clearTimeout(L.auto); L.auto = setTimeout(() => { if (L && $('#go') && !$('#go').disabled) next(); }, ok ? 650 : 1600); }
+  if (L.boss) { clearTimeout(L.auto); L.auto = setTimeout(() => { if (L && $('#go') && !$('#go').disabled) next(); }, ok ? 650 : 2600); }
 }
 function next() { if (!L) return; clearTimeout(L.auto); L.locked = false; L.pos++; showItem(); }
 /* 보스전 */
@@ -601,6 +611,7 @@ async function finish() {
   p.xp += xp; p.gems += gems;
   // 연속 공부
   const td = today(); let useFreeze = false;
+  L.streak0 = p.streak;
   if (p.lastDay !== td) {
     const gap = p.lastDay ? dayDiff(p.lastDay, td) : 1;
     if (gap === 1) p.streak++;
@@ -621,24 +632,29 @@ async function finish() {
       p.duels[L.duel.key] = 1; saveLocal();
     }
   }
-  const lv = L; L = null;
+  const lv = L; L = null; $('#toast').classList.remove('on');
+  const bossWin = lv.boss && lv.shields > 0 && acc >= .7, nx = lv.review || lv.duel ? null : nextStage(l), again = !lv.review && !lv.duel && (st < 3 || (lv.boss && !bossWin));
+  const streakNew = p.streak > 0 && lv.streak0 !== p.streak && p.lastDay === td;
   const app = $('#app'); app.innerHTML = '';
   const starEl = h('div', { class: 'stars' }, [0, 1, 2].map(() => h('span', null, '★')));
   const duelLine = lv.duel ? h('div', { class: 'notice', style: 'margin-top:12px' }, (score > lv.duel.score ? '⚔️ 이겼어요! ' : score === lv.duel.score ? '⚔️ 비겼어요. ' : '⚔️ 아깝게 졌어요. ') + '나 ' + score + ' : ' + lv.duel.score + ' ' + lv.duel.name) : null;
   app.append(h('div', { class: 'result' },
-    h('div', { style: 'font-size:56px' }, lv.review ? '📒' : lv.boss ? (st >= 2 ? '🏆' : '⚔️') : ['🎉', '🎊', '🥳'][st - 1]),
-    h('h2', null, lv.review ? '복습 완료' : 'DAY ' + lv.d + ' · ' + STAGE[lv.st].n + ' 완료'),
+    h('div', { style: 'font-size:56px' }, lv.review ? '📒' : lv.boss ? (bossWin ? '🏆' : '⚔️') : ['🎉', '🎊', '🥳'][st - 1]),
+    h('h2', null, lv.review ? '복습 완료' : lv.boss ? (bossWin ? 'DAY ' + lv.d + ' 보스 처치!' : '보스가 버텼어요') : 'DAY ' + lv.d + ' · ' + STAGE[lv.st].n + ' 완료'),
     lv.review ? null : starEl,
-    h('p', { class: 'muted' }, acc === 1 ? '하나도 안 틀렸어요.' : '틀린 문제는 오답 노트에 모아 두었어요.'),
+    h('p', { class: 'muted' }, acc === 1 ? '하나도 안 틀렸어요.' : lv.boss && !bossWin ? '한 번 더 하면 쓰러뜨릴 수 있어요.' : '틀린 문제는 오답 노트에 모아 두었어요.'),
+    streakNew ? h('div', { class: 'streakline' }, '🔥 ' + p.streak + '일 연속') : null,
     h('div', { class: 'kpis' },
-      h('div', { class: 'kpi' }, h('small', null, '정확도'), h('b', null, Math.round(acc * 100) + '%')),
+      h('div', { class: 'kpi' }, h('small', null, '맞힌 문제'), h('b', null, lv.correct + '/' + lv.scoredN)),
       h('div', { class: 'kpi' }, h('small', null, '최고 콤보'), h('b', null, lv.maxCombo)),
       h('div', { class: 'kpi' }, h('small', null, '얻은 것'), h('b', { style: 'font-size:16px;line-height:1.9' }, '⚡' + xp + ' 💎' + gems))),
     S.crew ? h('div', { class: 'notice' }, '🛡️ 크루 보스에게 ' + (lv.dmg * (lv.boss ? 2 : 1)) + ' 피해' + (defeated ? ' — 보스를 쓰러뜨렸어요!' : '')) : null,
     duelLine,
     h('div', { class: 'acts' },
       S.crew && !lv.review && !lv.duel && S.crew.members.length > 1 ? h('button', { class: 'btn gold', onclick: () => duelSheet(lv, score) }, '⚔️ 크루원에게 도전장') : null,
-      h('button', { class: 'btn', onclick: () => { S.view = 'home'; render(); } }, '계속'))));
+      nx ? h('button', { class: 'btn', onclick: () => startLesson({ l, d: nx[0], st: nx[1] }) }, 'DAY ' + nx[0] + ' ' + STAGE[nx[1]].n + ' ▶') : null,
+      again ? h('button', { class: 'btn ghost', onclick: () => startLesson({ l, d: lv.d, st: lv.st }) }, lv.boss && !bossWin ? '⚔️ 다시 도전' : '다시 하기') : null,
+      h('button', { class: nx || again ? 'link' : 'btn', onclick: () => { S.view = 'home'; render(); } }, nx || again ? '홈으로' : '계속'))));
   [...starEl.children].forEach((s, i) => setTimeout(() => { if (i < st) { s.classList.add('on'); beep('tap'); } }, 300 + i * 280));
   setTimeout(() => { beep('win'); confetti(st === 3 ? 160 : 80); }, 250);
   if (todayN() === 4 && !lv.review) setTimeout(() => toast('🎁 오늘 목표 완료! 홈에서 상자를 열어 보세요.', 3000), 1200);
