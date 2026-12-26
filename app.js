@@ -209,15 +209,17 @@ function render() {
 function authView() {
   let mode = 'login';
   const box = h('div', { class: 'auth' });
+  // 혼자 쓰는 화면: 언어 단추를 누르면 그 언어로 바로 시작
+  const solo = l => { S.me = { id: 'demo', name: '나', avatar: '🦊' }; S.prog = fixProg(JSON.parse(localStorage.getItem(LKEY()) || 'null')); if (l) setLang(l); else saveLocal(); render(); };
   const draw = () => {
     box.innerHTML = '';
     box.append(
       h('div', { class: 'logo' }, h('i', null, '💬'), '말벗'),
-      h('p', { class: 'tagline' }, '친구와 같이, 하루 20분씩 일주일.'),
-      h('div', { class: 'flags' }, LANGS.map(l => h('span', null, h('b', null, tag(l)), C(l).name))));
+      h('p', { class: 'tagline' }, DEMO ? '하루 20분씩 일주일, 첫걸음 외국어.' : '친구와 같이, 하루 20분씩 일주일.'),
+      h('div', { class: 'flags' }, LANGS.map(l => DEMO ? h('button', { onclick: () => solo(l) }, h('b', null, tag(l)), C(l).name) : h('span', null, h('b', null, tag(l)), C(l).name))));
     if (DEMO) {
       box.append(h('div', { class: 'notice' }, '기록은 이 기기에 저장돼요.'),
-        h('button', { class: 'btn', onclick: () => { S.me = { id: 'demo', name: '나', avatar: '🦊' }; S.prog = fixProg(JSON.parse(localStorage.getItem(LKEY()) || 'null')); saveLocal(); render(); } }, '시작하기'));
+        h('button', { class: 'btn', onclick: () => solo() }, '시작하기'));
       return;
     }
     const msg = h('div', { class: 'msg' });
@@ -340,7 +342,7 @@ function startLesson(o) {
   if (L.boss) { L.bossMax = queue.length * 20; L.bossHp = L.bossMax; }
   clearInterval(S.poll);
   const app = $('#app'); app.innerHTML = '';
-  app.append(h('div', { class: 'lesson', id: 'lesson' },
+  app.append(h('div', { class: 'lesson' + (L.boss ? ' boss' : ''), id: 'lesson' },
     h('div', { class: 'lhead' }, h('button', { class: 'x', onclick: quitLesson, title: '그만하기' }, '✕'), h('div', { class: 'prog' }, h('i', { id: 'pbar', style: 'width:0' })), h('span', { class: 'combo', id: 'combo' })),
     h('div', { class: 'qarea', id: 'qarea' }),
     h('div', { class: 'foot', id: 'foot' }, h('div', { class: 'verdict' }, h('h4', { id: 'vh' }), h('p', { id: 'vp' })), h('button', { class: 'btn', id: 'go', disabled: true }, '확인'), h('div', { id: 'footx' }))),
@@ -348,13 +350,16 @@ function startLesson(o) {
   showItem();
 }
 function quitLesson() {
-  if (L && L.pos > 2 && !confirmSheet('그만할까요?', '지금 그만두면 이 스테이지 기록은 남지 않아요.', () => { stopTimer(); L = null; render(); })) return;
-  stopTimer(); L = null; render();
+  const leave = () => { stopTimer(); if (L) clearTimeout(L.auto); L = null; render(); };
+  if (!L || L.pos <= 2) return leave();
+  const left = TM ? L.timeLeft : null, wait = L.boss && !TM && $('#go') && !$('#go').disabled; stopTimer(); clearTimeout(L.auto);
+  confirmSheet('그만할까요?', '지금 그만두면 이 스테이지 기록은 남지 않아요.', leave, () => { if (left) startTimer(left); else if (wait) next(); });
 }
-function confirmSheet(title, body, yes) {
-  const m = h('div', { class: 'modal', onclick: e => { if (e.target === m) m.remove(); } },
+function confirmSheet(title, body, yes, no) {
+  const stay = () => { m.remove(); no && no(); };
+  const m = h('div', { class: 'modal', onclick: e => { if (e.target === m) stay(); } },
     h('div', { class: 'sheet' }, h('h3', null, title), h('p', { class: 'muted' }, body),
-      h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn ghost', onclick: () => m.remove() }, '계속하기'), h('button', { class: 'btn red', onclick: () => { m.remove(); yes(); } }, '그만하기'))));
+      h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn ghost', onclick: stay }, '계속하기'), h('button', { class: 'btn red', onclick: () => { m.remove(); yes(); } }, '그만하기'))));
   document.body.append(m); return false;
 }
 const scored = it => !['learn', 'tip', 'read'].includes(it.k);
@@ -386,13 +391,23 @@ function showItem() {
   if (L.boss) A.append(bossBox());
   let item = it;
   if (it.k === 'speak' && (!SR || !S.prog.set.speak)) item = it.alt || listenPickFromLine(it);
+  item = noSound(item);
   L.cur = item; scrollTo(0, 0);
   RENDER[item.k](A, item);
   if (item.timed) startTimer();
 }
+// 읽어 주는 소리가 없는 기기에서는 듣기 문제를 뜻 고르기, 뜻 보고 만들기로 바꾼다
+function noSound(it) {
+  if (hasVoice()) return it;
+  const l = lang(); let o = null;
+  if (it.k === 'type' || (it.k === 'build' && it.mode === 'listen')) o = buildItem(it.s, l, 'meaning');
+  else if (it.k === 'pick' && it.show.listen && it.src && it.src.k === 'w') o = pickWord('tm', W(l, it.src.d)[it.src.i], l);
+  else if (it.k === 'pick' && it.show.listen && it.line) o = { k: 'pick', q: '이 문장의 뜻은?', show: { t: it.line }, opts: distract(it.line, C(l).days[(L.d || 1) - 1].dialogue.lines, 'm', 2).map(x => ({ a: x.m, ok: x.m === it.line.m })), ans: it.line.m };
+  return o ? Object.assign(o, { timed: it.timed, retry: it.retry }) : it;
+}
 function listenPickFromLine(it) {
   const l = lang(), d = L.d || 1, pool = C(l).days[d - 1].dialogue.lines;
-  const right = it.s; return { k: 'pick', q: '들리는 문장을 고르세요', show: { listen: right.t }, opts: distract(right, pool, 't', 2).map(o => ({ a: o.t, ok: o.t === right.t })), audio: right.t, ans: right.t };
+  const right = it.s; return { k: 'pick', q: '들리는 문장을 고르세요', show: { listen: right.t }, opts: distract(right, pool, 't', 2).map(o => ({ a: o.t, ok: o.t === right.t })), audio: right.t, ans: right.t, line: right };
 }
 const RENDER = {
   learn(A, it) {
@@ -509,10 +524,12 @@ const RENDER = {
         for (const res of e.results) for (const alt of res) { const sc = Math.max(similar(norm(alt.transcript), norm(s.t)), s.k ? similar(norm(alt.transcript), norm(s.k)) : 0); if (sc > best) { best = sc; said = alt.transcript; } }
         heard.textContent = '“' + (said || e.results[0][0].transcript) + '”';
       };
-      rec.onerror = () => {};
+      let blocked = false;
+      rec.onerror = e => { blocked = /not-allowed|service-not-allowed|audio-capture/.test(e.error); };
       rec.onend = () => {
         mic.classList.remove('on'); rec = null; tries++;
         if (best >= .6) judge(it, true, s.t + '  ·  ' + s.m);
+        else if (blocked) heard.textContent = '마이크를 쓸 수 없어요. 아래 단추를 누르면 다음 문제로 넘어가요.';
         else heard.textContent = said ? '“' + said + '” — 한 번 더 해 볼까요?' : '잘 안 들렸어요. 한 번 더 눌러 말해 주세요.';
       };
       rec.start();
@@ -593,8 +610,8 @@ function bossStrike() {
   const s = $('#shields'); if (s) s.textContent = '🛡️'.repeat(L.shields) + '▫️'.repeat(3 - L.shields);
 }
 let TM = null;
-function startTimer() {
-  const T = 20; L.timeLeft = 1; const t0 = Date.now();
+function startTimer(from) {
+  const T = 20; L.timeLeft = from || 1; const t0 = Date.now() - (1 - L.timeLeft) * T * 1000;
   TM = setInterval(() => {
     const left = Math.max(0, 1 - (Date.now() - t0) / (T * 1000)); L.timeLeft = left;
     const b = $('#tbar'); if (b) { b.style.width = (left * 100) + '%'; b.style.background = left < .3 ? '#ff6b4a' : '#7ee0c8'; }
@@ -664,7 +681,7 @@ async function finish() {
       again ? h('button', { class: failed ? 'btn' : 'btn ghost', onclick: () => startLesson({ l, d: lv.d, st: lv.st }) }, lv.boss && !bossWin ? '⚔️ 다시 도전' : '다시 하기') : null,
       h('button', { class: nx || again ? 'link' : 'btn', onclick: () => { S.view = 'home'; render(); } }, nx || again ? '홈으로' : '계속'))));
   [...starEl.children].forEach((s, i) => setTimeout(() => { if (i < st) { s.classList.add('on'); beep('tap'); } }, 300 + i * 280));
-  setTimeout(() => { beep('win'); confetti(st === 3 ? 160 : 80); }, 250);
+  setTimeout(() => { if (failed) return beep('bad'); beep('win'); confetti(st === 3 ? 160 : 80); }, 250);
   if (todayN() === 4 && !lv.review) setTimeout(() => toast('🎁 오늘 목표 완료! 홈에서 상자를 열어 보세요.', 3000), 1200);
   refreshCrew(true);
 }
