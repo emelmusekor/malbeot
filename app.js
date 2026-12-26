@@ -115,9 +115,16 @@ const W = (l, d) => C(l).days[d - 1].words.map((w, i) => Object.assign({}, w, { 
 const SN = (l, d) => C(l).days[d - 1].sentences.map((s, i) => Object.assign({}, s, { _d: d, _i: i, _k: 's' }));
 const wordsUpTo = (l, d) => { let a = []; for (let i = 1; i <= d; i++) a = a.concat(W(l, i)); return a; };
 const sentsUpTo = (l, d) => { let a = []; for (let i = 1; i <= d; i++) a = a.concat(SN(l, i)); return a; };
+// 뜻이나 소리가 같아서 함께 맞는 답이 되는 보기는 뺀다 (いち/ひとつ, 是/试, "네, 여기 있어요" 두 문장)
+const sense = m => String(m || '').replace(/\(.*?\)/g, '').split(/[,·]/).map(x => x.replace(/[\s.!?~]/g, '').replace(/(습니다|입니다|이에요|예요|어요|아요)$/, '')).filter(Boolean);
+function clash(a, b) {
+  if (a.r && a.r === b.r) return true;
+  const x = sense(a.m), y = sense(b.m);
+  return a.tiles || a.who ? x.join() === y.join() : x.some(v => y.includes(v));
+}
 function distract(right, pool, key, n) {
   const out = [];
-  for (const o of shuf(pool)) { if (o[key] === right[key] || out.some(u => u[key] === o[key])) continue; out.push(o); if (out.length >= n) break; }
+  for (const o of shuf(pool)) { if (o[key] === right[key] || clash(right, o) || out.some(u => u[key] === o[key])) continue; out.push(o); if (out.length >= n) break; }
   return shuf([right].concat(out));
 }
 const src = o => ({ k: o._k, d: o._d, i: o._i });
@@ -209,8 +216,8 @@ function authView() {
       h('p', { class: 'tagline' }, '친구와 같이, 하루 20분씩 일주일.'),
       h('div', { class: 'flags' }, LANGS.map(l => h('span', null, h('b', null, tag(l)), C(l).name))));
     if (DEMO) {
-      box.append(h('div', { class: 'notice' }, '체험 모드 · 기록은 이 기기에만 남아요.'),
-        h('button', { class: 'btn', onclick: () => { S.me = { id: 'demo', name: '체험', avatar: '🦊' }; S.prog = fixProg(JSON.parse(localStorage.getItem(LKEY()) || 'null')); render(); } }, '체험 시작'));
+      box.append(h('div', { class: 'notice' }, '기록은 이 기기에 저장돼요.'),
+        h('button', { class: 'btn', onclick: () => { S.me = { id: 'demo', name: '나', avatar: '🦊' }; S.prog = fixProg(JSON.parse(localStorage.getItem(LKEY()) || 'null')); saveLocal(); render(); } }, '시작하기'));
       return;
     }
     const msg = h('div', { class: 'msg' });
@@ -275,7 +282,7 @@ function topBar() {
 function navBar() {
   const duel = myDuels().length > 0;
   const b = (v, i, t) => h('button', { class: S.view === v ? 'on' : '', onclick: () => { S.view = v; render(); if (v === 'crew') refreshCrew(); } }, h('b', null, i), t, v === 'crew' && duel ? h('i', { class: 'dot' }) : null);
-  return h('nav', { class: 'nav' }, b('home', '📚', '배우기'), b('crew', '🛡️', '크루'), b('me', S.prog.avatar, '나'));
+  return h('nav', { class: 'nav' }, b('home', '📚', '배우기'), DEMO ? null : b('crew', '🛡️', '크루'), b('me', S.prog.avatar, '나'));
 }
 
 /* ---------- 홈 ---------- */
@@ -287,7 +294,7 @@ function homeView() {
     h('div', { class: 'ring', style: '--p:' + Math.min(100, n * 25) }, h('b', null, Math.min(n, 4) + '/4')),
     h('div', { class: 'grow' }, h('h3', null, n >= 4 ? '오늘 목표 완료' : '오늘 20분'), h('p', null, n >= 4 ? '상자를 열어 보세요.' : '스테이지 4개를 깨면 상자가 열려요.')),
     h('button', { class: 'chest' + (chestReady ? ' ready' : ''), onclick: openChest, title: '오늘의 상자' }, (S.prog.daily.d === today() && S.prog.daily.chest) ? '📭' : '🎁')));
-  wrap.append(crewStrip());
+  if (!DEMO) wrap.append(crewStrip());
   for (let d = 1; d <= 7; d++) {
     const D = c.days[d - 1], open = unlocked(l, d, 0);
     wrap.append(h('section', { class: 'day' + (open ? '' : ' lock'), id: 'day' + d },
@@ -469,7 +476,7 @@ const RENDER = {
     if (it.mode === 'listen') setTimeout(() => say(s.t), 250);
     const check = () => {
       const order = [...slot.children].map(c => c._t.t), ans = order.join(joiner);
-      const ok = norm(ans) === norm(s.t);
+      const ok = norm(ans) === norm(s.t) || (it.mode !== 'listen' && (s.alts || []).some(a => norm(ans) === norm(a)));
       L.locked = true; judge(it, ok, s.t + '  ·  ' + s.m);
     };
     upd(); setGo('확인', false, check);
@@ -754,13 +761,13 @@ function meView() {
   const p = S.prog, w = h('div', { class: 'page' });
   const learned = LANGS.reduce((a, l) => a + Object.keys(p.stages).filter(k => k.startsWith(l + '-') && k.endsWith('-0')).length * 12, 0);
   const wrongN = (p.wrong[lang()] || []).length;
-  w.append(h('h2', { class: 'row' }, h('span', { style: 'font-size:40px' }, p.avatar), h('span', null, S.me.name, h('br'), h('small', { class: 'muted', style: 'font-size:13px;font-weight:500' }, '@' + S.me.id))));
+  w.append(h('h2', { class: 'row' }, h('span', { style: 'font-size:40px' }, p.avatar), h('span', null, S.me.name, h('br'), DEMO ? null : h('small', { class: 'muted', style: 'font-size:13px;font-weight:500' }, '@' + S.me.id))));
   w.append(h('div', { class: 'box' }, h('div', { class: 'grid3' },
     h('div', null, h('b', null, '🔥' + p.streak), h('small', null, '연속')), h('div', null, h('b', null, '⚡' + p.xp), h('small', null, '경험치')), h('div', null, h('b', null, learned), h('small', null, '익힌 낱말')))));
   w.append(h('div', { class: 'box' }, h('h3', null, '📒 오답 노트 · ' + C(lang()).name), h('p', { class: 'muted small', style: 'margin-top:0' }, wrongN ? '틀린 문제 ' + wrongN + '개가 모여 있어요. 맞히면 노트에서 빠져요.' : '모아 둔 문제가 없어요.'),
     h('button', { class: 'btn', disabled: !wrongN, onclick: () => startLesson({ l: lang(), d: 1, st: 0, review: true }) }, '복습하기')));
   const fz = (S.freeze || 0) + (p.buyFreeze || 0);
-  w.append(h('div', { class: 'box' }, h('h3', null, '🔥 불씨 ' + fz + '개'), h('p', { class: 'muted small', style: 'margin-top:0' }, '하루를 쉬어도 연속 기록을 지켜 줘요. 크루 친구가 나눠 주거나 보석으로 살 수 있어요.'),
+  w.append(h('div', { class: 'box' }, h('h3', null, '🔥 불씨 ' + fz + '개'), h('p', { class: 'muted small', style: 'margin-top:0' }, '하루를 쉬어도 연속 기록을 지켜 줘요. ' + (DEMO ? '보석으로 살 수 있어요.' : '크루 친구가 나눠 주거나 보석으로 살 수 있어요.')),
     h('button', { class: 'btn ghost', disabled: p.gems < 40 || p.buyFreeze >= 2, onclick: () => { p.gems -= 40; p.buyFreeze++; saveLocal(); beep('ok'); render(); } }, '💎40으로 사기')));
   w.append(h('div', { class: 'box' }, h('h3', null, '아바타'), h('div', { class: 'avs' }, AVATARS.map(([a, price]) => {
     const own = !price || p.owned.includes(a);
@@ -770,7 +777,7 @@ function meView() {
     } }, a, own ? null : h('span', { class: 'pr' }, '💎' + price));
   }))));
   const tg = (k, label, sub) => h('div', { class: 'sw' }, h('div', null, h('b', null, label), sub ? h('div', { class: 'small muted' }, sub) : null),
-    h('button', { class: 'tg' + (p.set[k] ? ' on' : ''), onclick: () => { p.set[k] = !p.set[k]; saveLocal(); render(); } }));
+    h('button', { class: 'tg' + (p.set[k] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!p.set[k]), 'aria-label': label, onclick: () => { p.set[k] = !p.set[k]; saveLocal(); render(); } }));
   w.append(h('div', { class: 'box' }, h('h3', null, '설정'), tg('reading', '발음 표기 보기', '로마자·병음'), tg('speak', '말하기 문제', SR ? '마이크로 말해 보기' : '이 브라우저는 음성 인식을 지원하지 않아요'), tg('sound', '효과음')));
   w.append(h('button', { class: 'btn ghost', onclick: () => logout() }, DEMO ? '처음 화면으로' : '로그아웃'));
   return w;
@@ -788,7 +795,12 @@ document.addEventListener('keydown', e => {
   if (!DEMO && sess && sess.tok) {
     S.tok = sess.tok; S.me = sess.me; S.prog = fixProg(JSON.parse(localStorage.getItem(LKEY()) || 'null'));
     render(); sync().then(() => S.prog && !L && render()); refreshCrew();
-  } else render();
+  } else {
+    // 전에 하던 기록이 있으면 바로 이어서
+    const saved = DEMO && localStorage.getItem('malbeot:demo');
+    if (saved) { S.me = { id: 'demo', name: '나', avatar: '🦊' }; S.prog = fixProg(JSON.parse(saved)); }
+    render();
+  }
   // 시험용: ?auto=en-1-0 이면 바로 그 스테이지를 열어 맞는 답을 고름
   if (qs.get('auto') && window.__AUTO) window.__AUTO(qs.get('auto'));
 })();

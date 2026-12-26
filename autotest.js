@@ -10,7 +10,7 @@
       if (steps > 4000) { document.title = 'ERR 너무 오래 걸림'; return; }
       if (errs.length) return;
       if (!started) {
-        const demo = [...document.querySelectorAll('button')].find(b => b.textContent === '체험 시작');
+        const demo = [...document.querySelectorAll('button')].find(b => b.textContent === '시작하기');
         if (demo) demo.click();
         if (S.prog) { setLang(l); startLesson({ l, d: +d, st: +st }); started = true; }
         return setTimeout(tick, 50);
