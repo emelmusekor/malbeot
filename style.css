@@ -279,4 +279,5 @@ input,textarea{font:inherit;color:inherit}
 @media (max-height:820px){.bossbox{padding:10px 14px 12px;margin-bottom:10px}.bossbox .mon{font-size:40px}.boss .qt{margin:4px 0 10px}.boss .bigemo{font-size:44px}.boss .mean{margin:2px 0 12px}.boss .prompt{margin-bottom:14px}.boss .opts{gap:8px}}
 @media (max-height:820px){.boss .opts{grid-template-columns:1fr 1fr}.boss .opt{padding:10px;word-break:keep-all;overflow-wrap:anywhere}}
 @media (max-height:820px) and (max-width:599px){.boss .opt{font-size:16px}.boss .opt .no{display:none}}
+@media (max-height:700px){.lesson.boss{padding-top:4px}.boss .bossbox{padding:8px 14px 10px;margin-bottom:8px}.boss .bossbox .mon{font-size:28px;margin:-14px 0 2px}.boss .bossbox .hp{margin-top:2px}.boss .bossbox .timer{margin-top:7px}.boss .qt{font-size:18px;margin:2px 0 8px}.boss .prompt{margin-bottom:8px}.boss .slot{min-height:52px;margin-bottom:12px}}
 .result .acts .link{text-align:center}
