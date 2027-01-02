@@ -224,7 +224,7 @@ input,textarea{font:inherit;color:inherit}
 .bigboss{background:var(--ink);color:#fff;border-radius:22px;padding:18px;margin-bottom:14px;text-align:center}
 .bigboss .mon{font-size:72px;line-height:1.1}
 .bigboss.dead .mon{filter:grayscale(1) opacity(.5);transform:rotate(90deg)}
-.code{font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:800;letter-spacing:3px;background:var(--lc-bg);color:var(--lc-d);padding:4px 10px;border-radius:10px}
+.code{font-family:ui-monospace,Consolas,Pretendard,Noto Sans KR,Malgun Gothic,monospace;font-size:20px;font-weight:800;letter-spacing:3px;background:var(--lc-bg);color:var(--lc-d);padding:4px 10px;border-radius:10px}
 .mem{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #f0ece4}
 .mem:first-of-type{border-top:0}
 .mem .av{width:44px;height:44px;border-radius:50%;background:#f4f0e8;display:grid;place-items:center;font-size:24px;position:relative;flex:none}
